@@ -533,8 +533,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 .ic.on svg{fill:var(--acc);stroke:var(--acc)}
 .corner{position:absolute;top:0;right:26px;width:16px;height:34px;background:var(--acc);clip-path:polygon(0 0,100% 0,100% 100%,50% 74%,0 100%);z-index:2;display:block}
 .selbar{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--safe-b) + 74px);z-index:6;background:#2b2028;color:#f3ece4;border-radius:999px;display:flex;align-items:center;gap:6px;padding:6px 8px;box-shadow:0 8px 24px rgba(0,0,0,.35);white-space:nowrap}
-.selbar .c{width:34px;height:34px;min-width:34px;min-height:34px;border:2px solid rgba(255,255,255,.35)}
-.selbar .t{font-size:14px;font-weight:600;padding:0 10px;min-height:40px}
+.selbar .c{width:30px;height:30px;min-width:30px;min-height:30px;border:2px solid rgba(255,255,255,.35)}
+.selbar .t{font-size:13px;font-weight:600;padding:0 7px;min-height:40px}
+.selbar{gap:4px!important;max-width:calc(100vw - 12px)}
+.selbar .t.x{opacity:.7;padding:0 8px}
 .pg .rb{position:absolute;top:0;right:18px;width:14px;height:30px;background:var(--acc);clip-path:polygon(0 0,100% 0,100% 100%,50% 74%,0 100%);z-index:2}
 .loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:2;font-size:15px;opacity:.7}
 </style>
@@ -552,7 +554,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
   <div class="hint" id="hint"></div>
   <div id="pdfScroll" class="hidden"><div id="pdfPages"></div></div>
   <i id="corner" class="corner hidden"></i>
-  <div id="selBar" class="selbar hidden" role="toolbar" aria-label="Выделение"><button class="c" data-c="yellow" aria-label="Жёлтый" style="background:#ffd84d"></button><button class="c" data-c="pink" aria-label="Розовый" style="background:#f28ab0"></button><button class="c" data-c="green" aria-label="Зелёный" style="background:#8fd694"></button><button class="c" data-c="blue" aria-label="Голубой" style="background:#8cc8ff"></button><button class="t" data-s="note">заметка</button><button class="t" data-s="copy">копировать</button></div>
+  <div id="selBar" class="selbar hidden" role="toolbar" aria-label="Выделение"><button class="c" data-c="yellow" aria-label="Жёлтый" style="background:#ffd84d"></button><button class="c" data-c="pink" aria-label="Розовый" style="background:#f28ab0"></button><button class="c" data-c="green" aria-label="Зелёный" style="background:#8fd694"></button><button class="c" data-c="blue" aria-label="Голубой" style="background:#8cc8ff"></button><button class="t" data-s="note">заметка</button><button class="t" data-s="copy">копировать</button><button class="t x" data-s="x" aria-label="Снять выделение">✕</button></div>
   <button class="tmr hidden" id="tmr" aria-label="Таймер"></button>
   <div class="loading" id="rLoad">Открываю книгу…</div>
   <div class="rbot">
@@ -615,6 +617,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 .fr span{font-family:Literata,Georgia,serif;font-size:15px;line-height:1.4}
 .fr mark{background:#ffe27a;color:inherit;border-radius:3px;padding:0 2px}
 #toast{position:fixed;left:50%;bottom:calc(var(--safe-b) + 84px);transform:translate(-50%,40px);background:#2b2028;color:#fff;padding:12px 18px;border-radius:999px;font-size:14px;z-index:30;opacity:0;transition:.25s;pointer-events:none;max-width:90vw;text-align:center}
+#toast.hi{bottom:calc(var(--safe-b) + 150px)}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 </style>
 <div id="veil" class="hidden"></div>
@@ -1181,19 +1184,28 @@ async function openEpub(buf, target) {
   rendition.hooks.content.register(contents => {
     const d = contents.document;
     try { const l = d.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,700&display=swap'; d.head.appendChild(l); } catch (e) {}
+    if (selByTap()) { const ss = d.createElement('style'); ss.textContent = 'html,body,body *{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important}'; d.head.appendChild(ss); }
     let sx = 0, sy = 0, st = 0;
     d.addEventListener('touchstart', e => { const t = e.changedTouches[0]; sx = t.screenX; sy = t.screenY; st = Date.now(); }, { passive: true });
     d.addEventListener('touchend', e => {
       lastTouch = Date.now(); const t = e.changedTouches[0], dx = t.screenX - sx, dy = t.screenY - sy;
       if (settings.turn !== 'scroll' && Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.4) { dx < 0 ? next() : prev(); return; }
       if (Math.abs(dx) < 12 && Math.abs(dy) < 12 && Date.now() - st < 400) {
-        if (e.target.closest?.('a') || String(d.getSelection?.() || '')) return;
-        tap(d, t.clientX);
+        if (e.target.closest?.('a') || (!selByTap() && String(d.getSelection?.() || ''))) return;
+        if (selByTap()) wordTap(contents, t.clientX, t.clientY); else tap(d, t.clientX);
       }
     }, { passive: true });
-    d.addEventListener('click', e => { if (Date.now() - lastTouch < 700 || e.target.closest?.('a')) return; tap(d, e.clientX); });
+    d.addEventListener('click', e => { if (Date.now() - lastTouch < 700 || e.target.closest?.('a')) return; if (selByTap()) wordTap(contents, e.clientX, e.clientY); else tap(d, e.clientX); });
     d.addEventListener('keydown', e => { if (e.key === 'ArrowRight') next(); if (e.key === 'ArrowLeft') prev(); });
   });
+  let pend = null, lastT = null;
+  function wordTap(contents, cx, cy) {
+    const now = Date.now(), d = contents.document;
+    if (tsel && tsel.contents === contents) { const r = wordAt(d, cx, cy) || wordAt(d, cx - 8, cy) || wordAt(d, cx + 8, cy); if (r) { extendSel(r); return; } clearTsel(); return; }
+    if (lastT && now - lastT.t < 330 && Math.hypot(cx - lastT.x, cy - lastT.y) < 34) { clearTimeout(pend); pend = null; lastT = null; const r = wordAt(d, cx, cy) || wordAt(d, cx - 8, cy) || wordAt(d, cx + 8, cy); if (r) startSel(contents, r); return; }
+    lastT = { t: now, x: cx, y: cy }; clearTimeout(pend);
+    pend = setTimeout(() => { pend = null; lastT = null; tap(d, cx); }, 300);
+  }
   function tap(d, cx) {
     const fr = d.defaultView.frameElement, x = (fr ? fr.getBoundingClientRect().left : 0) + cx, w = innerWidth;
     if (settings.turn && settings.turn !== 'tap') return toggleChrome();
@@ -1209,7 +1221,7 @@ async function openEpub(buf, target) {
     if (loc.atEnd) p = 1;
     const ch = chapterOf(s.href); $('hTop').textContent = ch || '';
     if (lastCfi && lastCfi !== s.cfi) logPage(); lastCfi = s.cfi;
-    savePos(s.cfi, p); hideSel(false); updateMarkUi();
+    savePos(s.cfi, p); if (!tsel) hideSel(false); updateMarkUi();
   });
   await book.ready;
   epubStyles();
@@ -1374,9 +1386,39 @@ function drawHl(m) {
   try { cur.rendition.annotations.add('highlight', m.cfi, { id: m.id }, () => hlSheet(m.id), 'hl', { fill: HL[m.color] || HL.yellow, 'fill-opacity': '0.38', 'mix-blend-mode': settings.theme === 'white' || settings.theme === 'sepia' ? 'multiply' : 'normal' }); } catch (e) { console.warn(e); }
 }
 function redrawHls() { if (!cur?.rendition) return; marks().filter(m => m.kind === 'hl').forEach(m => { try { cur.rendition.annotations.remove(m.cfi, 'highlight'); } catch (e) {} drawHl(m); }); }
-function hideSel(clear) { $('selBar').classList.add('hidden'); if (clear) try { selContents?.window.getSelection().removeAllRanges(); } catch (e) {} }
+const selByTap = () => (settings.selMode || 'tap') === 'tap';
+let tsel = null;
+const WCH = /[\p{L}\p{N}'’\-]/u;
+function wordAt(d, x, y) {
+  let node, off;
+  if (d.caretRangeFromPoint) { const r = d.caretRangeFromPoint(x, y); if (!r) return null; node = r.startContainer; off = r.startOffset; }
+  else if (d.caretPositionFromPoint) { const c = d.caretPositionFromPoint(x, y); if (!c) return null; node = c.offsetNode; off = c.offset; }
+  if (!node || node.nodeType !== 3) return null;
+  const t = node.nodeValue; let a = off, b = off;
+  if (a >= t.length || !WCH.test(t[a])) { if (a > 0 && WCH.test(t[a - 1])) a = b = a - 1; else return null; }
+  while (a > 0 && WCH.test(t[a - 1])) a--;
+  while (b < t.length && WCH.test(t[b])) b++;
+  const r = d.createRange(); r.setStart(node, a); r.setEnd(node, b);
+  const rc = r.getBoundingClientRect(); if (x < rc.left - 14 || x > rc.right + 14 || y < rc.top - 14 || y > rc.bottom + 14) return null;
+  return r;
+}
+function paintTsel() {
+  if (!tsel) return; const r = tsel.contents.document.createRange();
+  const f = tsel.a, g = tsel.b; const before = f.compareBoundaryPoints(Range.START_TO_START, g) <= 0;
+  const s0 = before ? f : g, s1 = before ? g : f; r.setStart(s0.startContainer, s0.startOffset); r.setEnd(s1.endContainer, s1.endOffset);
+  try { if (tsel.cfi) cur.rendition.annotations.remove(tsel.cfi, 'highlight'); } catch (e) {}
+  let cfi = ''; try { cfi = tsel.contents.cfiFromRange(r); } catch (e) {}
+  tsel.cfi = cfi; selCfi = cfi; selContents = tsel.contents; selText = r.toString().replace(/\s+/g, ' ').trim();
+  try { if (cfi) cur.rendition.annotations.add('highlight', cfi, {}, null, 'tsel', { fill: '#8cc8ff', 'fill-opacity': '0.45', 'mix-blend-mode': 'multiply' }); } catch (e) {}
+  if (selText) $('selBar').classList.remove('hidden');
+}
+function startSel(contents, r) { clearTsel(); tsel = { contents, a: r, b: r, cfi: '' }; paintTsel(); if (!settings.selHint) { settings.selHint = 1; saveSettings(); $('toast').classList.add('hi'); toast('Теперь нажмите на последнее слово цитаты'); setTimeout(() => $('toast').classList.remove('hi'), 2800); } }
+function extendSel(r) { tsel.b = r; paintTsel(); }
+function clearTsel() { if (!tsel) return; try { if (tsel.cfi) cur.rendition.annotations.remove(tsel.cfi, 'highlight'); } catch (e) {} tsel = null; $('selBar').classList.add('hidden'); }
+function hideSel(clear) { $('selBar').classList.add('hidden'); if (tsel) { try { if (tsel.cfi) cur.rendition.annotations.remove(tsel.cfi, 'highlight'); } catch (e) {} tsel = null; } if (clear) try { selContents?.window.getSelection().removeAllRanges(); } catch (e) {} }
 function addHl(color) {
   if (!selCfi || !selText) return null;
+  if (tsel) { try { if (tsel.cfi) cur.rendition.annotations.remove(tsel.cfi, 'highlight'); } catch (e) {} tsel = null; }
   const loc = cur.rendition.currentLocation();
   const m = { id: uid(), kind: 'hl', cfi: selCfi, text: selText.slice(0, 1500), color, note: '', at: Date.now(), ch: chapterOf(loc?.start?.href) };
   marks().push(m); drawHl(m); persist(); hideSel(true); selCfi = null; toast('Цитата сохранена'); return m;
@@ -1387,6 +1429,7 @@ $('selBar').addEventListener('click', e => {
   if (b.dataset.c) addHl(b.dataset.c);
   if (b.dataset.s === 'note') { const m = addHl('yellow'); if (m) hlSheet(m.id, true); }
   if (b.dataset.s === 'copy') { copyText(selText); hideSel(true); }
+  if (b.dataset.s === 'x') hideSel(true);
 });
 function hlSheet(id, focusNote) {
   const m = marks().find(x => x.id === id); if (!m) return; hideSel(false);
@@ -1444,6 +1487,7 @@ $('rSet').onclick = () => {
     <div class="row"><label>Шрифт</label><div class="seg">${[['literata', 'Literata'], ['georgia', 'Georgia'], ['sans', 'Без засечек']].map(([k, n]) => `<button class="${settings.font === k ? 'on' : ''}" data-font="${k}" style="font-family:${fonts[k]}">${n}</button>`).join('')}</div></div>
     <div class="row"><label>Тихий режим</label><div class="seg"><button data-qt="1" class="${settings.quiet ? 'on' : ''}">вкл — только текст</button><button data-qt="0" class="${settings.quiet ? '' : 'on'}">выкл</button></div></div>
     <div class="row"><label>Листание</label><div class="seg">${[['tap', 'Касание и свайп'], ['swipe', 'Только свайп'], ['scroll', 'Лента вниз']].map(([k, n]) => `<button class="${(settings.turn || 'tap') === k ? 'on' : ''}" data-turn="${k}">${n}</button>`).join('')}</div></div>
+    <div class="row"><label>Цитаты</label><div class="seg">${[['tap', 'Двойное нажатие на слово'], ['long', 'Долгое нажатие']].map(([k, n]) => `<button class="${(settings.selMode || 'tap') === k ? 'on' : ''}" data-sm="${k}">${n}</button>`).join('')}</div></div>
     <div class="row"><label>Поля</label><div class="seg">${[['narrow', 'Узкие'], ['normal', 'Обычные'], ['wide', 'Широкие']].map(([k, n]) => `<button class="${(settings.margin || 'normal') === k ? 'on' : ''}" data-mg="${k}">${n}</button>`).join('')}</div></div>
     <div class="row"><label>Интервал</label><div class="seg">${[[1.35, 'Узкий'], [1.6, 'Обычный'], [1.9, 'Широкий']].map(([v, n]) => `<button class="${settings.lh === v ? 'on' : ''}" data-lh="${v}">${n}</button>`).join('')}</div></div>`
       : `<div class="row"><label>Масштаб</label><div class="size"><button data-z="-0.25" aria-label="Уменьшить">−</button><span>${Math.round(settings.pdfZoom * 100)}%</span><button data-z="0.25" aria-label="Увеличить">+</button></div></div><p style="color:var(--sub);font-size:14px;margin:0">Двойное касание или щипок тоже меняют масштаб.</p>`}`;
@@ -1456,6 +1500,7 @@ $('rSet').onclick = () => {
     if (b.dataset.font) { settings.font = b.dataset.font; epubStyles(); }
     if (b.dataset.lh) { settings.lh = +b.dataset.lh; epubStyles(); }
     if (b.dataset.qt) { settings.quiet = b.dataset.qt === '1'; saveSettings(); R.classList.toggle('quiet', settings.quiet); }
+    if (b.dataset.sm) { settings.selMode = b.dataset.sm; saveSettings(); const id = cur.meta.id, at = cur.meta.pos; closeSheet(); reopen(id, at); return; }
     if (b.dataset.mg) { settings.margin = b.dataset.mg; saveSettings(); const id = cur.meta.id, at = cur.meta.pos; closeSheet(); reopen(id, at); return; }
     if (b.dataset.turn) { const was = settings.turn === 'scroll', now = b.dataset.turn === 'scroll'; settings.turn = b.dataset.turn; saveSettings(); if (was !== now) { const id = cur.meta.id, at = cur.meta.pos; closeSheet(); reopen(id, at); return; } }
     if (b.dataset.z) setZoom(settings.pdfZoom + +b.dataset.z);
